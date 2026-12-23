@@ -2,11 +2,13 @@ import subprocess
 from pathlib import Path
 
 from mailwatch.notification.context import Context
+from mailwatch.notification.exceptions import ClickCommandFormatError
 from mailwatch.notification.exceptions import CommandNotFoundError
 
 
 class NotificationHandler:
     CLICK_ACTION = "default"
+    CLICK_OPTION = f"--action={CLICK_ACTION}=Open"
 
     def __init__(
         self,
@@ -37,20 +39,19 @@ class NotificationHandler:
     def add_default_context(self, **context):
         self._default_context.update(context)
 
-    def get_cmd(self, **context):
+    def get_cmd(self, *options, **context):
         context = self.default_context | context
         cmd = [
             *self.cmd_fmt.format(**context).split(),
             f"--urgency={self.urgency}",
             f"--expire-time={self.duration}",
+            *options,
         ]
         if self.icon_fmt is not None:
             icon = Path(self.icon_fmt.format(**context)).resolve()
             if not icon.is_file():
                 raise FileNotFoundError(f"'{icon}' is not a valid file")
             cmd.append(f"--icon={icon}")
-        if self.click_cmd_fmt:
-            cmd.append(f"--action={self.CLICK_ACTION}=Open")
         cmd.extend(
             [
                 self.summary_fmt.format(**context),
@@ -62,7 +63,12 @@ class NotificationHandler:
     def get_click_cmd(self, **context):
         """Fill in each argument separately, so that a value from a message stays one argument."""
         context = self.default_context | context
-        return [argument.format(**context) for argument in self.click_cmd_fmt]
+        try:
+            return [argument.format(**context) for argument in self.click_cmd_fmt]
+        except (AttributeError, LookupError, TypeError, ValueError) as err:
+            raise ClickCommandFormatError(
+                f"Click command could not be filled in: {err}"
+            ) from err
 
     def send_notification(self, *cmd, **context):
         """Return whether the notification was clicked, which is only known once it closes."""
@@ -74,7 +80,7 @@ class NotificationHandler:
             raise CommandNotFoundError(
                 f"Notification command '{cmd[0]}' not found"
             ) from err
-        return self.CLICK_ACTION in result.stdout.decode("utf8").splitlines()
+        return self.CLICK_ACTION.encode() in result.stdout.splitlines()
 
     def run_click_command(self, *cmd):
         """Run the command in its own session and return its exit status once it ends."""

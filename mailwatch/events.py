@@ -6,6 +6,7 @@ from watchdog.events import RegexMatchingEventHandler
 
 from mailwatch.mailbox import MailWatchMailbox
 from mailwatch.notification import NotificationHandler
+from mailwatch.notification.exceptions import ClickCommandFormatError
 from mailwatch.notification.exceptions import CommandNotFoundError
 from mailwatch.notification.exceptions import IconNotFoundError
 
@@ -23,10 +24,18 @@ class NewMailEventHandler(RegexMatchingEventHandler):
         self.notification_handler = NotificationHandler(*notification_options)
         self.mailboxes = {}
 
-    def _send_notification(self, **context):
+    def _get_click_cmd(self, **context):
         try:
-            cmd = self.notification_handler.get_cmd(**context)
-            click_cmd = self.notification_handler.get_click_cmd(**context)
+            return self.notification_handler.get_click_cmd(**context)
+        except ClickCommandFormatError as err:
+            self.logger.error("%s - the notification will not be clickable", err)
+            return []
+
+    def _send_notification(self, **context):
+        click_cmd = self._get_click_cmd(**context)
+        options = [self.notification_handler.CLICK_OPTION] if click_cmd else []
+        try:
+            cmd = self.notification_handler.get_cmd(*options, **context)
         except KeyError as err:
             self.logger.error("Key not found in context: '%s'", err)
         except IconNotFoundError as err:

@@ -8,8 +8,9 @@ Script to send notification via notify-send on new maildir mail
 python3 -m mailwatch --default-notification-icon --click-command "systemd-run --user --collect kitty -e neomutt" <account>
 ```
 
-- `systemd-run --user --collect` matters when mailwatch is itself a systemd service: the terminal gets the current display, and it stays open when the service restarts.
+- `systemd-run --user --collect` matters when mailwatch is itself a systemd service: the terminal stays open when the service restarts, and it gets the display that `systemctl --user show-environment` lists, which a service started before the desktop does not have.
 - The notification daemon decides which mouse button counts as a click. In dunst it is the one set to `do_action`, the middle button by default.
+- Values from a message, such as `{message.headers.from}`, are written by the sender. Each stays a single argument, but one that starts with `-` can be read as an option: put `--` before it or write `--option={placeholder}`, and never use it inside `sh -c`.
 - The notification command must support `--action` and wait for the answer, like `notify-send` 0.8.
 
 ## Running the tests

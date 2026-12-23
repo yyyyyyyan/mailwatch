@@ -24,6 +24,8 @@ exit "$(cat "{folder}/status")"
 MAIL_PROGRAM = """#!/bin/sh
 printf '%s\\n' "$@" > "{folder}/opened.$$"
 mv "{folder}/opened.$$" "{folder}/opened"
+echo started >> "{folder}/started"
+while [ -e "{folder}/keep-mail-open" ]; do sleep 0.05; done
 """
 
 
@@ -54,7 +56,7 @@ class ClickTestCase(unittest.TestCase):
         self.inbox = Maildir(self.folder / "mail/account/INBOX")
         self.opened = self.folder / "opened"
         self.addCleanup(wait_for_threads)
-        self.addCleanup(self.close_notifications)
+        self.addCleanup(self.close_everything)
 
     def write_script(self, name, content):
         script = self.folder / name
@@ -71,16 +73,26 @@ class ClickTestCase(unittest.TestCase):
     def keep_notifications_open(self):
         (self.folder / "keep-open").touch()
 
-    def close_notifications(self):
+    def keep_mail_programs_open(self):
+        (self.folder / "keep-mail-open").touch()
+
+    def close_everything(self):
         (self.folder / "keep-open").unlink(missing_ok=True)
+        (self.folder / "keep-mail-open").unlink(missing_ok=True)
+
+    def count_started(self):
+        path = self.folder / "started"
+        return len(path.read_text().splitlines()) if path.exists() else 0
 
     def shown(self):
         path = self.folder / "shown"
         return path.read_text().split("--end--\n")[:-1] if path.exists() else []
 
-    def deliver(self, sender="Ana <ana@example.com>"):
+    def deliver(self, sender="Ana <ana@example.com>", subject=None):
         message = EmailMessage()
         message["From"] = sender
+        if subject:
+            message["Subject"] = subject
         message.set_content("Hello")
         key = self.inbox.add(message)
         return next(Path(self.inbox._path, "new").glob(f"{key}*"))
@@ -135,11 +147,33 @@ class ClickCommandTest(ClickTestCase):
         wait_until(lambda: len(self.shown()) == len(messages))
         self.assertFalse(self.opened.exists())
 
-    def test_watcher_is_free_while_the_mail_program_runs(self):
-        handler = self.handler("/usr/bin/sleep", "1")
-        started = time.monotonic()
-        handler._on_new_mail(self.deliver())
-        self.assertLess(time.monotonic() - started, 1)
+    def test_second_notification_opens_while_the_first_mail_program_runs(self):
+        self.keep_mail_programs_open()
+        handler = self.handler(str(self.mail_program))
+        messages = [self.deliver(), self.deliver()]
+        watcher = threading.Thread(
+            target=lambda: [handler._on_new_mail(message) for message in messages]
+        )
+        watcher.start()
+        wait_until(lambda: self.count_started() == len(messages))
+
+    def test_unknown_placeholder_still_shows_every_notification(self):
+        handler = self.handler(str(self.mail_program), "{message.headers.subject}")
+        with self.assertLogs("mailwatch.tests", logging.ERROR) as logs:
+            handler._on_new_mail(self.deliver())
+        self.assertIn("Click command", logs.output[0])
+        self.assertNotIn("--action", " ".join(self.shown()))
+        handler._on_new_mail(self.deliver(subject="Hi"))
+        wait_until(self.opened.exists)
+        self.assertEqual(self.opened.read_text(), "Hi\n")
+
+    def test_notifier_output_is_not_decoded(self):
+        (self.folder / "answer").write_bytes(b"\xff\n")
+        handler = self.handler()
+        messages = [self.deliver(), self.deliver()]
+        for message in messages:
+            handler._on_new_mail(message)
+        self.assertEqual(len(self.shown()), len(messages))
 
     def test_sender_cannot_add_arguments(self):
         handler = self.handler(str(self.mail_program), "{message.headers.from}")
