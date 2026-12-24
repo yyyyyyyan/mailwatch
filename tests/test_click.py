@@ -162,10 +162,28 @@ class ClickCommandTest(ClickTestCase):
         with self.assertLogs("mailwatch.tests", logging.ERROR) as logs:
             handler._on_new_mail(self.deliver())
         self.assertIn("Click command", logs.output[0])
-        self.assertNotIn("--action", " ".join(self.shown()))
+        wait_until(self.shown)
+        self.assertNotIn("--action", self.shown()[0])
         handler._on_new_mail(self.deliver(subject="Hi"))
         wait_until(self.opened.exists)
         self.assertEqual(self.opened.read_text(), "Hi\n")
+
+    def test_unknown_placeholder_does_not_hold_up_the_next_notification(self):
+        self.keep_notifications_open()
+        handler = self.handler(str(self.mail_program), "{message.headers.subject}")
+        messages = [self.deliver(), self.deliver(subject="Hi")]
+        watcher = threading.Thread(
+            target=lambda: [handler._on_new_mail(message) for message in messages]
+        )
+        with self.assertLogs("mailwatch.tests", logging.ERROR):
+            watcher.start()
+            wait_until(lambda: len(self.shown()) == len(messages))
+
+    def test_dunstify_gets_the_action_in_its_own_format(self):
+        self.notifier = self.write_script("dunstify", NOTIFIER)
+        self.handler(str(self.mail_program))._on_new_mail(self.deliver())
+        wait_until(self.opened.exists)
+        self.assertIn("--action=default,Open", self.shown()[0].splitlines())
 
     def test_notifier_output_is_not_decoded(self):
         (self.folder / "answer").write_bytes(b"\xff\n")

@@ -33,9 +33,11 @@ class NewMailEventHandler(RegexMatchingEventHandler):
 
     def _send_notification(self, **context):
         click_cmd = self._get_click_cmd(**context)
-        options = [self.notification_handler.CLICK_OPTION] if click_cmd else []
         try:
-            cmd = self.notification_handler.get_cmd(*options, **context)
+            if click_cmd:
+                cmd = self.notification_handler.get_clickable_cmd(**context)
+            else:
+                cmd = self.notification_handler.get_cmd(**context)
         except KeyError as err:
             self.logger.error("Key not found in context: '%s'", err)
         except IconNotFoundError as err:
@@ -43,7 +45,7 @@ class NewMailEventHandler(RegexMatchingEventHandler):
             self.notification_handler.icon_fmt = None
             self._send_notification(**context)
         else:
-            if click_cmd:
+            if self.notification_handler.click_cmd_fmt:
                 Thread(
                     target=self._run_commands, args=(cmd, click_cmd), daemon=True
                 ).start()

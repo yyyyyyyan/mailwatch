@@ -125,7 +125,7 @@ if __name__ == "__main__":
         "--click-command",
         type=shlex.split,
         default=[],
-        help="Command to run when the notification is clicked (the notification command must support --action, like notify-send)",
+        help="Command to run when the notification is clicked (the notification command must support --action, like notify-send and dunstify)",
     )
     notify_send_group.add_argument(
         "--add",

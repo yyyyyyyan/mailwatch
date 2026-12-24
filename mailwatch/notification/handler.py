@@ -8,7 +8,6 @@ from mailwatch.notification.exceptions import CommandNotFoundError
 
 class NotificationHandler:
     CLICK_ACTION = "default"
-    CLICK_OPTION = f"--action={CLICK_ACTION}=Open"
 
     def __init__(
         self,
@@ -39,13 +38,12 @@ class NotificationHandler:
     def add_default_context(self, **context):
         self._default_context.update(context)
 
-    def get_cmd(self, *options, **context):
+    def get_cmd(self, **context):
         context = self.default_context | context
         cmd = [
             *self.cmd_fmt.format(**context).split(),
             f"--urgency={self.urgency}",
             f"--expire-time={self.duration}",
-            *options,
         ]
         if self.icon_fmt is not None:
             icon = Path(self.icon_fmt.format(**context)).resolve()
@@ -59,6 +57,12 @@ class NotificationHandler:
             ]
         )
         return cmd
+
+    def get_clickable_cmd(self, **context):
+        """Offer the click action, which dunstify and notify-send expect in different formats."""
+        *cmd, summary, body = self.get_cmd(**context)
+        separator = "," if Path(cmd[0]).name == "dunstify" else "="
+        return [*cmd, f"--action={self.CLICK_ACTION}{separator}Open", summary, body]
 
     def get_click_cmd(self, **context):
         """Fill in each argument separately, so that a value from a message stays one argument."""
