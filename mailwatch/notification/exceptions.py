@@ -4,3 +4,7 @@ class IconNotFoundError(FileNotFoundError):
 
 class CommandNotFoundError(FileNotFoundError):
     pass
+
+
+class ClickCommandFormatError(ValueError):
+    pass

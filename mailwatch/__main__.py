@@ -1,5 +1,6 @@
 import logging
 import re
+import shlex
 import sys
 from argparse import ArgumentDefaultsHelpFormatter
 from argparse import ArgumentParser
@@ -121,6 +122,12 @@ if __name__ == "__main__":
         help="Use default notification icon (this option overrides --notification-icon)",
     )
     notify_send_group.add_argument(
+        "--click-command",
+        type=shlex.split,
+        default=[],
+        help="Command to run when the notification is clicked (the notification command must support --action, like notify-send and dunstify)",
+    )
+    notify_send_group.add_argument(
         "--add",
         "--additional-context",
         action="append",
@@ -178,6 +185,7 @@ if __name__ == "__main__":
         args.notification_urgency,
         args.notification_duration,
         args.notification_icon,
+        args.click_command,
     )
 
     default_context = Context(account=args.account)
